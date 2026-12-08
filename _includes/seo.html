@@ -1,0 +1,2 @@
+{% comment %}Overrides the theme's SEO tags: jekyll-seo-tag (head/custom.html) emits the rest. Only the title stays here.{% endcomment %}
+<title>{% if page.title %}{{ page.title | append: " " | append: site.title_separator | append: " " | append: site.title | markdownify | strip_html | strip_newlines | escape_once }}{% else %}{{ site.title }}{% endif %}</title>
