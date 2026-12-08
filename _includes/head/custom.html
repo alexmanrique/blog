@@ -1,23 +1,4 @@
-<!-- Twitter cards -->
 <meta name="twitter:site" content="@{{ site.twitter_username }}" />
-<meta name="twitter:creator" content="@{{ page.author }}" />
-<meta name="twitter:title" content="{{ page.title }}" />
-
-{% if page.summary %}
-<meta name="twitter:description" content="{{ page.summary }}" />
-{% else %}
-<meta name="twitter:description" content="{{ site.description }}" />
-{% endif %} {% if page.image %}
-<meta name="twitter:card" content="summary_large_image" />
-<meta
-  name="twitter:image"
-  content="{{ site.url }}{{ site.baseurl }}/{{ page.image }}"
-/>
-{% else %}
-<meta name="twitter:card" content="summary" />
-<meta name="twitter:image" content="{{ site.title_image }}" />
-{% endif %}
-<!-- end of Twitter cards -->
 <script id="mcjs">
   !(function (c, h, i, m, p) {
     (m = c.createElement(h)),
@@ -38,7 +19,5 @@
   type="text/css"
   href="https://cdn.jsdelivr.net/npm/cookieconsent@3/build/cookieconsent.min.css"
 />
-
-{% include analytics.html %}
 
 <!-- start custom head snippets -->

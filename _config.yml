@@ -52,6 +52,7 @@ defaults:
     values:
       layout: single
       read_time: true
+      show_date: true
       comments: true
       share: true
       related: true
