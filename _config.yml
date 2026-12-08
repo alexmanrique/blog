@@ -67,8 +67,6 @@ defaults:
       sidebar:
        nav: "main"
 
-paginate: 5 # amount of posts to show
-paginate_path: /page:num
 
 # Sass/SCSS
 sass:
@@ -114,3 +112,11 @@ after_footer_scripts     :
 #   - vendor/cache/
 #   - vendor/gems/
 #   - vendor/ruby/
+
+exclude:
+  - CLAUDE.md
+  - linkedin-post-migration.md
+  - tasks
+  - vendor
+  - Gemfile
+  - Gemfile.lock
