@@ -29,14 +29,14 @@ Some days ago I found the following error in the logs of the application that I 
 
 > Caused by: ElasticsearchException[Elasticsearch exception [type=illegal_argument_exception, reason=[half_float] supports only finite values, but got [94433.46]]]
 
-According to the elasticsearch <a href="https://www.elastic.co/guide/en/elasticsearch/reference/6.8/number.html">documentation</a> the maximum value that can have a `half_float` is `65500`, so if we try to insert a document with a value higher than the maximum allowed we will receive the previous error. 
+According to the elasticsearch <a href="https://www.elastic.co/guide/en/elasticsearch/reference/6.8/number.html">documentation</a> a `half_float` is a 16-bit floating point number whose maximum value is `65504`. If we try to insert a document with a higher value, it overflows to infinity and we receive the previous error. 
 
 Index with the wrong mapping 
 --------------------------------------
 
 Looking at the mappings of the existing index I could see that there were fields with this `half_float`
 
-```java
+```json
 "opnl_flights_ow_v2": {
     "mappings": {
       "_doc": {
@@ -55,30 +55,72 @@ Looking at the mappings of the existing index I could see that there were fields
                   }
                 }
               }
+            }
+          }
+        }
+      }
+    }
+}
 ```
 
 How to fix the error
 -----------------------------
 
-We can update an index template of an existing index.  With the execution of the following command, we can update the property `amount` setting his type to `float` instead of the `half_float` that was generating the error. 
+The first idea is to update the mapping of the existing index and change `amount` to `float`. It does not work: Elasticsearch does not allow changing the type of a field that is already mapped, and the request fails with an error like `mapper [prices.PRICE.amount] cannot be changed from type [half_float] to [float]`. Even if a bigger type looks compatible, the data is already stored in the index as `half_float`, so the only way is to **create a new index with the right mapping and reindex** the documents into it.
+
+**1. Create the new index** with the same settings and mappings as the old one, but with `amount` as `float` (you can copy them from `GET /opnl_flights_ow_v2`):
 
 ```console
-curl -XPUT 'http://localhost:9200/{name_of_the_index}/_doc/_mapping' -H 'Content-Type: application/json'  -d '
+curl -XPUT 'http://localhost:9200/opnl_flights_ow_v3' -H 'Content-Type: application/json' -d '
 {
-    "_doc" : {
-        "properties" : {
-            "amount" : {"type" : "float", "store" : true}
+  "mappings": {
+    "_doc": {
+      "properties": {
+        "prices": {
+          "properties": {
+            "PRICE": {
+              "properties": {
+                "amount": { "type": "float", "index": false },
+                "currency": { "type": "keyword", "index": false }
+              }
+            }
+          }
         }
+      }
     }
-}
+  }
+}'
 ```
 
-In our case, we don't need to reindex the documents into a new index because we are only setting a type that is larger than the previous one. It would be different that we change i.e: from String to date, that would need <a href="https://www.elastic.co/guide/en/elasticsearch/reference/current/docs-reindex.html">
-reindexing.</a> of the data from the old index to the new index.
+**2. Copy the documents** from the old index to the new one with the <a href="https://www.elastic.co/guide/en/elasticsearch/reference/6.8/docs-reindex.html">reindex API</a>:
+
+```console
+curl -XPOST 'http://localhost:9200/_reindex?wait_for_completion=false' -H 'Content-Type: application/json' -d '
+{
+  "source": { "index": "opnl_flights_ow_v2" },
+  "dest":   { "index": "opnl_flights_ow_v3" }
+}'
+```
+
+With millions of documents it can take a while, so `wait_for_completion=false` returns a task id that you can follow with `GET _tasks/{task_id}`.
+
+**3. Switch the application** to the new index. If the application uses an alias, move it atomically so there is no downtime:
+
+```console
+curl -XPOST 'http://localhost:9200/_aliases' -H 'Content-Type: application/json' -d '
+{
+  "actions": [
+    { "remove": { "index": "opnl_flights_ow_v2", "alias": "opnl_flights_ow" } },
+    { "add":    { "index": "opnl_flights_ow_v3", "alias": "opnl_flights_ow" } }
+  ]
+}'
+```
+
+Once you have checked that the document count matches (`GET _cat/indices`) and the errors are gone, the old index can be deleted. Remember that documents written to the old index while the reindex is running are not copied, so pause the writes or run a second reindex for the latest changes.
 
 ## Conclusion
 
-In this post, we have seen how to fix a `half_float` problem that we had in our Elasticsearch index where we were storing prices that were higher than the `half_float` maximum value.
+In this post, we have seen how to fix a `half_float` problem that we had in our Elasticsearch index where we were storing prices that were higher than the `half_float` maximum value. The mapping of an existing field cannot be changed, so the solution is to create a new index with the right type and reindex the data into it.
 
 {:refdef: style="text-align: center;"}
 ![dist files]({{ site.baseurl }}/images/elasticsearch_ok.png)
